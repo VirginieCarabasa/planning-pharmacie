@@ -52,7 +52,7 @@ if st.session_state.user is None:
     c1, _ = st.columns([1, 2])
     with c1:
         nom = st.selectbox("Votre profil", users_df['nom'])
-        pin = st.text_input("Code PIN (1234 Gérante / 0000 Équipe)", type="password")
+        pin = st.text_input("Code PIN", type="password")
         if st.button("Se connecter", type="primary"):
             row = users_df[users_df['nom'] == nom].iloc[0]
             if pin == row['pin']:
