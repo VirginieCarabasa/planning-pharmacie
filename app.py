@@ -23,6 +23,10 @@ def init_db():
 
 conn = init_db()
 
+def exec_sql(q, p=None):
+    cur = conn.cursor()
+    cur.execute(q, p or ())
+
 def calculer_duree(d1, d2):
     return round((datetime.strptime(d2, "%H:%M") - datetime.strptime(d1, "%H:%M")).total_seconds() / 3600.0, 2)
 
@@ -87,7 +91,7 @@ if choix == "📅 Planning":
             else: hd, hf = c4.time_input("Début", time(9,0)), c5.time_input("Fin", time(13,0))
             statut = st.radio("Statut", ["Travail", "École"], horizontal=True) if erole == "Alternante" else "Travail"
             if st.button("Enregistrer", type="primary"):
-                conn.execute("INSERT INTO shifts (user_id, date_shift, heure_debut, heure_fin, type_creneau) VALUES (%s,%s,%s,%s,%s)", (eid, jchoisi.strftime("%Y-%m-%d"), hd.strftime("%H:%M"), hf.strftime("%H:%M"), statut))
+                exec_sql("INSERT INTO shifts (user_id, date_shift, heure_debut, heure_fin, type_creneau) VALUES (%s,%s,%s,%s,%s)", (eid, jchoisi.strftime("%Y-%m-%d"), hd.strftime("%H:%M"), hf.strftime("%H:%M"), statut))
                 
                 st.rerun()
     if user['est_admin'] == 1:
@@ -100,7 +104,7 @@ if choix == "📅 Planning":
             klara_ecole = cb.checkbox("Klara à l'école cette semaine", value=False)
             if cc.button("🪄 Appliquer sur la semaine", type="primary"):
                 for j in jours:
-                    conn.execute("DELETE FROM shifts WHERE date_shift = %s", (j.strftime("%Y-%m-%d"),))
+                    exec_sql("DELETE FROM shifts WHERE date_shift = %s", (j.strftime("%Y-%m-%d"),))
                 
                 udf_map = dict(pd.read_sql_query("SELECT nom, id FROM users", conn).values)
                 statut_klara = "École" if klara_ecole else "Travail"
@@ -127,7 +131,7 @@ if choix == "📅 Planning":
                     uid = udf_map.get(nom_emp)
                     if uid:
                         for j_idx, hd, hf, st_c in creneaux:
-                            conn.execute("INSERT INTO shifts (user_id, date_shift, heure_debut, heure_fin, type_creneau) VALUES (%s,%s,%s,%s,%s)",
+                            exec_sql("INSERT INTO shifts (user_id, date_shift, heure_debut, heure_fin, type_creneau) VALUES (%s,%s,%s,%s,%s)",
                                          (uid, jours[j_idx].strftime("%Y-%m-%d"), hd, hf, st_c))
                 
                 st.success("Planning généré (35h / personne) !")
@@ -151,7 +155,7 @@ if choix == "📅 Planning":
                 else:
                     st.info(f"{b} **{r['nom']}**\n\n{r['heure_debut']}-{r['heure_fin']}")
                 if user['est_admin'] == 1 and st.button("🗑️", key=f"d_{r['id']}"):
-                    conn.execute("DELETE FROM shifts WHERE id = %s", (r['id'],))
+                    exec_sql("DELETE FROM shifts WHERE id = %s", (r['id'],))
                     
                     st.rerun()
 
@@ -162,7 +166,7 @@ elif choix == "🌴 Congés":
         dd, df = c1.date_input("Début", date.today()), c2.date_input("Fin", date.today())
         tc = c3.selectbox("Type", ["Congés Payés", "RTT", "Maladie", "Formation"])
         if st.form_submit_button("Demander"):
-            conn.execute("INSERT INTO leaves (user_id, date_debut, date_fin, type_conge, statut) VALUES (%s,%s,%s,%s,%s)", (user['id'], dd.strftime("%Y-%m-%d"), df.strftime("%Y-%m-%d"), tc, "En attente"))
+            exec_sql("INSERT INTO leaves (user_id, date_debut, date_fin, type_conge, statut) VALUES (%s,%s,%s,%s,%s)", (user['id'], dd.strftime("%Y-%m-%d"), df.strftime("%Y-%m-%d"), tc, "En attente"))
             
             st.rerun()
     if user['est_admin'] == 1:
@@ -171,9 +175,9 @@ elif choix == "🌴 Congés":
             ca.write(f"**{r['nom']}** : {r['date_debut']} au {r['date_fin']} ({r['type_conge']}) — **{r['statut']}**")
             if r['statut'] == "En attente":
                 if cb.button("✅", key=f"v_{r['id']}"):
-                    conn.execute("UPDATE leaves SET statut='Validé' WHERE id=%s", (r['id'],)); ; st.rerun()
+                    exec_sql("UPDATE leaves SET statut='Validé' WHERE id=%s", (r['id'],)); st.rerun()
                 if cc.button("❌", key=f"r_{r['id']}"):
-                    conn.execute("UPDATE leaves SET statut='Refusé' WHERE id=%s", (r['id'],)); ; st.rerun()
+                    exec_sql("UPDATE leaves SET statut='Refusé' WHERE id=%s", (r['id'],)); st.rerun()
     else:
         st.dataframe(pd.read_sql_query("SELECT date_debut, date_fin, type_conge, statut FROM leaves WHERE user_id=%s", conn, params=(user['id'],)), use_container_width=True)
 
@@ -189,7 +193,7 @@ elif choix == "🚨 Gardes":
             he = c4.number_input("Heures intervention", 0.0, 24.0, step=0.5)
             ind = st.number_input("Indemnité (€)", 0.0, 500.0, 75.0, step=5.0)
             if st.form_submit_button("Ajouter"):
-                conn.execute("INSERT INTO guards (user_id, date_garde, type_garde, heures_effectives, indemnite) VALUES (%s,%s,%s,%s,%s)", (pid, dg.strftime("%Y-%m-%d"), tg, he, ind))
+                exec_sql("INSERT INTO guards (user_id, date_garde, type_garde, heures_effectives, indemnite) VALUES (%s,%s,%s,%s,%s)", (pid, dg.strftime("%Y-%m-%d"), tg, he, ind))
                 ; st.rerun()
     st.dataframe(pd.read_sql_query("SELECT u.nom, g.date_garde, g.type_garde, g.heures_effectives, g.indemnite FROM guards g JOIN users u ON g.user_id = u.id ORDER BY g.date_garde DESC", conn), use_container_width=True)
 
@@ -249,4 +253,4 @@ elif choix == "📊 Compta & Équipe" and user['est_admin'] == 1:
             c1, c2, c3, c4 = st.columns([2, 1, 1, 1])
             nn, nc, np = c1.text_input("Nom", u['nom']), c2.number_input("Contrat", value=float(u['heures_contrat'])), c3.text_input("PIN", u['pin'])
             if c4.form_submit_button("OK"):
-                conn.execute("UPDATE users SET nom=%s, heures_contrat=%s, pin=%s WHERE id=%s", (nn, nc, np, u['id'])); ; st.rerun()
+                exec_sql("UPDATE users SET nom=%s, heures_contrat=%s, pin=%s WHERE id=%s", (nn, nc, np, u['id'])); st.rerun()
