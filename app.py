@@ -175,9 +175,11 @@ elif choix == "🌴 Congés":
             ca.write(f"**{r['nom']}** : {r['date_debut']} au {r['date_fin']} ({r['type_conge']}) — **{r['statut']}**")
             if r['statut'] == "En attente":
                 if cb.button("✅", key=f"v_{r['id']}"):
-                    exec_sql("UPDATE leaves SET statut='Validé' WHERE id=%s", (r['id'],)); st.rerun()
+                    exec_sql("UPDATE leaves SET statut='Validé' WHERE id=%s", (r['id'],))
+                st.rerun()
                 if cc.button("❌", key=f"r_{r['id']}"):
-                    exec_sql("UPDATE leaves SET statut='Refusé' WHERE id=%s", (r['id'],)); st.rerun()
+                    exec_sql("UPDATE leaves SET statut='Refusé' WHERE id=%s", (r['id'],))
+                st.rerun()
     else:
         st.dataframe(pd.read_sql_query("SELECT date_debut, date_fin, type_conge, statut FROM leaves WHERE user_id=%s", conn, params=(user['id'],)), use_container_width=True)
 
@@ -194,7 +196,8 @@ elif choix == "🚨 Gardes":
             ind = st.number_input("Indemnité (€)", 0.0, 500.0, 75.0, step=5.0)
             if st.form_submit_button("Ajouter"):
                 exec_sql("INSERT INTO guards (user_id, date_garde, type_garde, heures_effectives, indemnite) VALUES (%s,%s,%s,%s,%s)", (pid, dg.strftime("%Y-%m-%d"), tg, he, ind))
-                ; st.rerun()
+                
+                st.rerun()
     st.dataframe(pd.read_sql_query("SELECT u.nom, g.date_garde, g.type_garde, g.heures_effectives, g.indemnite FROM guards g JOIN users u ON g.user_id = u.id ORDER BY g.date_garde DESC", conn), use_container_width=True)
 
 elif choix == "📊 Compta & Équipe" and user['est_admin'] == 1:
@@ -253,4 +256,5 @@ elif choix == "📊 Compta & Équipe" and user['est_admin'] == 1:
             c1, c2, c3, c4 = st.columns([2, 1, 1, 1])
             nn, nc, np = c1.text_input("Nom", u['nom']), c2.number_input("Contrat", value=float(u['heures_contrat'])), c3.text_input("PIN", u['pin'])
             if c4.form_submit_button("OK"):
-                exec_sql("UPDATE users SET nom=%s, heures_contrat=%s, pin=%s WHERE id=%s", (nn, nc, np, u['id'])); st.rerun()
+                exec_sql("UPDATE users SET nom=%s, heures_contrat=%s, pin=%s WHERE id=%s", (nn, nc, np, u['id']))
+                st.rerun()
