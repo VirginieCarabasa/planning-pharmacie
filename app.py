@@ -291,7 +291,7 @@ if choix == "📅 Planning":
                         exec_sql("DELETE FROM shifts WHERE id = %s", (r['id'],))
                         st.rerun()
                     if st.session_state.get(f"edit_{r['id']}", False):
-                        users_edit = get_df("SELECT id, nom FROM users ORDER BY id").to_dict('records')
+                        users_edit = read_sql_query("SELECT id, nom FROM users ORDER BY id").to_dict('records')
                         noms_edit = [u['nom'] for u in users_edit]
                         idx_actuel = noms_edit.index(r['nom']) if r['nom'] in noms_edit else 0
                         n_nom = st.selectbox("Personnel", noms_edit, index=idx_actuel, key=f"nn_{r['id']}")
