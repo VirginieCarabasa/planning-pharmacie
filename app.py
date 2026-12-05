@@ -162,28 +162,28 @@ if choix == "📅 Planning":
                 st.success("Planning généré (35h / personne) !")
                 st.rerun()
 
-    cols = st.columns(7)
-    for i, j in enumerate(jours):
-        ds = j.strftime("%Y-%m-%d")
-        with cols[i]:
-            st.markdown(f"**{noms[i]} {j.strftime('%d/%m/%Y')}**")
-            if i < 6:
-                ok, msg = verifier_pharma(ds)
-                if ok: st.caption(msg)
-                else: st.error(msg)
-            else: st.caption("🔒 Fermé")
-            filtre_v = "" if user["role"] == "Titulaire" else "AND u.role != 'Titulaire' "
-            dfj = pd.read_sql_query(f"SELECT s.id, u.nom, u.role, s.heure_debut, s.heure_fin, s.type_creneau FROM shifts s JOIN users u ON s.user_id = u.id WHERE s.date_shift = %s {filtre_v}ORDER BY s.heure_debut", conn, params=(ds,))
-            for _, r in dfj.iterrows():
-                b = "🎓" if r['type_creneau'] == "École" else ("⚕️" if r['role'] in ['Titulaire', 'Pharmacien'] else "💊")
-                if r['type_creneau'] == "École":
-                    st.warning(f"🎓 **{r['nom']} (École)**\n\n{r['heure_debut']}-{r['heure_fin']}")
-                else:
-                    st.info(f"{b} **{r['nom']}**\n\n{r['heure_debut']}-{r['heure_fin']}")
-                if user['role'] == 'Titulaire' and st.button("🗑️", key=f"d_{r['id']}"):
-                    exec_sql("DELETE FROM shifts WHERE id = %s", (r['id'],))
-                    
-                    st.rerun()
+        cols = st.columns(7)
+        for i, j in enumerate(jours):
+            ds = j.strftime("%Y-%m-%d")
+            with cols[i]:
+                st.markdown(f"**{noms[i]} {j.strftime('%d/%m/%Y')}**")
+                if i < 6:
+                    ok, msg = verifier_pharma(ds)
+                    if ok: st.caption(msg)
+                    else: st.error(msg)
+                else: st.caption("🔒 Fermé")
+                filtre_v = "" if user["role"] == "Titulaire" else "AND u.role != 'Titulaire' "
+                dfj = pd.read_sql_query(f"SELECT s.id, u.nom, u.role, s.heure_debut, s.heure_fin, s.type_creneau FROM shifts s JOIN users u ON s.user_id = u.id WHERE s.date_shift = %s {filtre_v}ORDER BY s.heure_debut", conn, params=(ds,))
+                for _, r in dfj.iterrows():
+                    b = "🎓" if r['type_creneau'] == "École" else ("⚕️" if r['role'] in ['Titulaire', 'Pharmacien'] else "💊")
+                    if r['type_creneau'] == "École":
+                        st.warning(f"🎓 **{r['nom']} (École)**\n\n{r['heure_debut']}-{r['heure_fin']}")
+                    else:
+                        st.info(f"{b} **{r['nom']}**\n\n{r['heure_debut']}-{r['heure_fin']}")
+                    if user['role'] == 'Titulaire' and st.button("🗑️", key=f"d_{r['id']}"):
+                        exec_sql("DELETE FROM shifts WHERE id = %s", (r['id'],))
+                        
+                        st.rerun()
 
 elif choix == "🌴 Congés":
     st.header("🌴 Congés & Absences")
