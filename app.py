@@ -197,6 +197,8 @@ if choix == "📅 Planning":
     ctop1, ctop2 = st.columns([2, 1])
     d_ref = ctop1.date_input("Semaine du", date.today(), format="DD/MM/YYYY")
     lundi = d_ref - timedelta(days=d_ref.weekday())
+    _type_semaine = 'Semaine A' if (((lundi - date(2026, 12, 7)).days // 7) % 2 == 0) else 'Semaine B'
+    st.info(f"📅 Planning en cours : **{_type_semaine}** (du {lundi.strftime('%d/%m/%Y')} au {(lundi + timedelta(days=6)).strftime('%d/%m/%Y')})")
     jours = [lundi + timedelta(days=i) for i in range(7)]
     noms = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"]
     ctop2.write("")
