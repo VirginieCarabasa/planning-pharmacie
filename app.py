@@ -143,7 +143,7 @@ if choix == "📅 Planning":
             elif ctype == "Samedi (09:00-12:30)": hd, hf = time(9,0), time(12,30)
             else: hd, hf = c4.time_input("Début", time(9,0)), c5.time_input("Fin", time(13,0))
             opts_st = ["Travail", "École", "Réunion"] if erole == "Alternante" else ["Travail", "Réunion"]
-            statut = st.radio("Statut", opts_st, horizontal=True, index=2 if ctype == "Réunion (08:30-09:00)" else 0)
+            statut = st.radio("Statut", opts_st, horizontal=True, index=opts_st.index("Réunion") if ctype == "Réunion (08:30-09:00)" else 0)
             if st.button("Enregistrer", type="primary"):
                 exec_sql("INSERT INTO shifts (user_id, date_shift, heure_debut, heure_fin, type_creneau) VALUES (%s,%s,%s,%s,%s)", (eid, jchoisi.strftime("%Y-%m-%d"), hd.strftime("%H:%M"), hf.strftime("%H:%M"), statut))
                 st.rerun()
