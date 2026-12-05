@@ -98,7 +98,7 @@ def generer_pdf_planning(jours, noms, is_titulaire):
     pdf.set_text_color(255, 255, 255)
     pdf.set_font("Helvetica", "B", 15)
     titre = f"PHARMACIE DU MOULIN ROSE - Planning du {jours[0].strftime('%d/%m/%Y')} au {jours[5].strftime('%d/%m/%Y')}"
-    pdf.cell(0, 12, titre.encode("latin-1", "replace").decode("latin-1"), ln=True, align="C", fill=True)
+    _ = pdf.cell(0, 12, titre.encode("latin-1", "replace").decode("latin-1"), ln=True, align="C", fill=True)
     _ = pdf.ln(4)
     filtre_u = "" if is_titulaire else "WHERE role != 'Titulaire'"
     users_p = pd.read_sql_query(f"SELECT id, nom, role FROM users {filtre_u} ORDER BY id", conn)
@@ -106,10 +106,10 @@ def generer_pdf_planning(jours, noms, is_titulaire):
     pdf.set_fill_color(230, 242, 238)
     pdf.set_text_color(20, 60, 50)
     pdf.set_font("Helvetica", "B", 10)
-    pdf.cell(w_nom, 10, "Collaboratrice", border=1, align="C", fill=True)
+    _ = pdf.cell(w_nom, 10, "Collaboratrice", border=1, align="C", fill=True)
     for i in range(6):
         ent = f"{noms[i]} {jours[i].strftime('%d/%m')}"
-        pdf.cell(w_jour, 10, ent.encode("latin-1", "replace").decode("latin-1"), border=1, align="C", fill=True)
+        _ = pdf.cell(w_jour, 10, ent.encode("latin-1", "replace").decode("latin-1"), border=1, align="C", fill=True)
     _ = pdf.ln()
     pdf.set_text_color(0, 0, 0)
     for idx_u, u in users_p.iterrows():
@@ -118,7 +118,7 @@ def generer_pdf_planning(jours, noms, is_titulaire):
         h_row = 22
         x0, y0 = pdf.get_x(), pdf.get_y()
         pdf.set_font("Helvetica", "B", 10)
-        pdf.cell(w_nom, h_row, u['nom'].encode("latin-1", "replace").decode("latin-1"), border=1, align="C", fill=True)
+        _ = pdf.cell(w_nom, h_row, u['nom'].encode("latin-1", "replace").decode("latin-1"), border=1, align="C", fill=True)
         pdf.set_font("Helvetica", "", 8.5)
         for i in range(6):
             ds = jours[i].strftime("%Y-%m-%d")
@@ -136,7 +136,7 @@ def generer_pdf_planning(jours, noms, is_titulaire):
     _ = pdf.ln(3)
     pdf.set_font("Helvetica", "I", 8)
     pdf.set_text_color(100, 100, 100)
-    pdf.cell(0, 6, f"Document edite le {datetime.now().strftime('%d/%m/%Y a %H:%M')} - Pharmacie du Moulin Rose".encode("latin-1", "replace").decode("latin-1"), align="R")
+    _ = pdf.cell(0, 6, f"Document edite le {datetime.now().strftime('%d/%m/%Y a %H:%M')} - Pharmacie du Moulin Rose".encode("latin-1", "replace").decode("latin-1"), align="R")
     return bytes(pdf.output())
 if 'user' not in st.session_state: st.session_state.user = None
 
