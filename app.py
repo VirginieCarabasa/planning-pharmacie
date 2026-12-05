@@ -51,20 +51,44 @@ def envoyer_notif_email(nom_emp, dd_fr, df_fr, type_c):
 def calculer_duree(d1, d2):
     return round((datetime.strptime(d2, "%H:%M") - datetime.strptime(d1, "%H:%M")).total_seconds() / 3600.0, 2)
 
-def verifier_pharma(date_str):
+def presents_a(df, hhmm):
+    t = datetime.strptime(hhmm, "%H:%M")
+    return df[df.apply(lambda r: datetime.strptime(r['heure_debut'], "%H:%M") <= t < datetime.strptime(r['heure_fin'], "%H:%M"), axis=1)]
+
+def verifier_jour(date_str):
     js = datetime.strptime(date_str, "%Y-%m-%d").weekday()
-    if js == 6: return True, "Dimanche (Fermé)"
+    if js == 6: return True, ["Dimanche (Fermé)"]
+    df = pd.read_sql_query("SELECT u.nom, u.role, s.heure_debut, s.heure_fin, s.type_creneau FROM shifts s JOIN users u ON s.user_id = u.id WHERE s.date_shift = %s AND s.type_creneau IN ('Travail', 'Réunion')", conn, params=(date_str,))
+    alertes = []
     requis = [("09:00", "13:00"), ("14:00", "19:30")] if js < 5 else [("09:00", "12:30")]
-    df = pd.read_sql_query("SELECT s.heure_debut, s.heure_fin FROM shifts s JOIN users u ON s.user_id = u.id WHERE s.date_shift = %s AND u.role IN ('Titulaire', 'Pharmacien') AND s.type_creneau = 'Travail'", conn, params=(date_str,))
-    if df.empty: return False, "⚠️ ALERTE : Aucun pharmacien !"
+    df_ph = df[df['role'].isin(['Titulaire', 'Pharmacien'])]
     for r_deb, r_fin in requis:
         tc, te = datetime.strptime(r_deb, "%H:%M"), datetime.strptime(r_fin, "%H:%M")
         while tc < te:
-            if not any(datetime.strptime(r['heure_debut'], "%H:%M") <= tc < datetime.strptime(r['heure_fin'], "%H:%M") for _, r in df.iterrows()):
-                return False, f"⚠️ ALERTE : Pas de pharmacien à {tc.strftime('%H:%M')} !"
+            if presents_a(df_ph, tc.strftime("%H:%M")).empty:
+                alertes.append(f"Pas de pharmacien à {tc.strftime('%H:%M')}")
+                break
             tc += timedelta(minutes=30)
-    return True, "🟢 Pharma OK"
-
+    p830 = presents_a(df, "08:30")
+    if js == 3:
+        if len(p830) < 5: alertes.append("Réunion 8h30-9h incomplète")
+    else:
+        if p830[p830['role'] == 'Préparateur'].empty: alertes.append("Manque préparatrice 8h30 (commandes)")
+    if js < 5:
+        p1230 = presents_a(df, "12:30")
+        nb_ph_1230 = len(p1230[p1230['role'].isin(['Titulaire', 'Pharmacien'])])
+        nb_pr_1230 = len(p1230[p1230['role'] == 'Préparateur'])
+        if len(p1230) != 2 or nb_ph_1230 != 1 or nb_pr_1230 != 1:
+            alertes.append("12h30-13h : doit être 1 pharma + 1 prép.")
+        p1900 = presents_a(df, "19:00")
+        nb_ph_1900 = len(p1900[p1900['role'].isin(['Titulaire', 'Pharmacien'])])
+        nb_pr_1900 = len(p1900[p1900['role'] == 'Préparateur'])
+        if len(p1900) != 2 or nb_ph_1900 != 1 or nb_pr_1900 != 1:
+            alertes.append("19h-19h30 : doit être 1 pharma + 1 prép.")
+        if "Caroline" in p1900['nom'].values and "Virginie" in p1900['nom'].values:
+            alertes.append("Virginie ne ferme pas quand Caroline est là")
+    if alertes: return False, alertes
+    return True, ["🟢 Règles & Pharma OK"]
 if 'user' not in st.session_state: st.session_state.user = None
 
 if st.session_state.user is None:
@@ -110,17 +134,21 @@ if choix == "📅 Planning":
             eid = int(udf[udf['nom'] == enom]['id'].iloc[0])
             erole = udf[udf['nom'] == enom]['role'].iloc[0]
             jchoisi = c2.selectbox("Jour", jours, format_func=lambda d: f"{noms[d.weekday()]} {d.strftime('%d/%m/%Y')}")
-            ctype = c3.selectbox("Horaire", ["Matin (09:00-13:00)", "Après-midi (14:00-19:30)", "Samedi (09:00-12:30)", "Autre"])
-            if ctype == "Matin (09:00-13:00)": hd, hf = time(9,0), time(13,0)
+            ctype = c3.selectbox("Horaire", ["Réunion (08:30-09:00)", "Commandes (08:30-09:00)", "Matin (09:00-12:30)", "Matin + Pause (09:00-13:00)", "Après-midi (14:00-19:30)", "Samedi (09:00-12:30)", "Autre"])
+            if ctype == "Réunion (08:30-09:00)": hd, hf = time(8,30), time(9,0)
+            elif ctype == "Commandes (08:30-09:00)": hd, hf = time(8,30), time(9,0)
+            elif ctype == "Matin (09:00-12:30)": hd, hf = time(9,0), time(12,30)
+            elif ctype == "Matin + Pause (09:00-13:00)": hd, hf = time(9,0), time(13,0)
             elif ctype == "Après-midi (14:00-19:30)": hd, hf = time(14,0), time(19,30)
             elif ctype == "Samedi (09:00-12:30)": hd, hf = time(9,0), time(12,30)
             else: hd, hf = c4.time_input("Début", time(9,0)), c5.time_input("Fin", time(13,0))
-            statut = st.radio("Statut", ["Travail", "École"], horizontal=True) if erole == "Alternante" else "Travail"
+            opts_st = ["Travail", "École", "Réunion"] if erole == "Alternante" else ["Travail", "Réunion"]
+            statut = st.radio("Statut", opts_st, horizontal=True, index=2 if ctype == "Réunion (08:30-09:00)" else 0)
             if st.button("Enregistrer", type="primary"):
                 exec_sql("INSERT INTO shifts (user_id, date_shift, heure_debut, heure_fin, type_creneau) VALUES (%s,%s,%s,%s,%s)", (eid, jchoisi.strftime("%Y-%m-%d"), hd.strftime("%H:%M"), hf.strftime("%H:%M"), statut))
                 st.rerun()
 
-        with st.expander("⚡ Générer automatiquement le roulement (Semaine A / Semaine B - 35h)", expanded=False):
+        with st.expander("⚡ Générer automatiquement le roulement (Semaine A / Semaine B)", expanded=False):
             ca, cb, cc = st.columns([2, 1, 1])
             mode_sem = ca.radio("Cycle :", ["Semaine A (Samedi : Céline, Anaëlle, Caroline | Repos Flora : Jeudi)", "Semaine B (Samedi : Virginie, Flora, Caroline | Repos Flora : Vendredi)"])
             klara_ecole = cb.checkbox("Klara à l'école", value=False)
@@ -130,21 +158,21 @@ if choix == "📅 Planning":
                 sk = "École" if klara_ecole else "Travail"
                 if "Semaine A" in mode_sem:
                     plan = {
-                        "Virginie": [(0,"09:00","13:00","Travail"),(0,"14:00","18:30","Travail"), (1,"09:00","13:00","Travail"),(1,"14:00","19:30","Travail"), (2,"09:00","13:00","Travail"),(2,"14:00","18:30","Travail"), (3,"09:00","13:00","Travail"),(3,"14:00","18:30","Travail"), (4,"09:00","13:00","Travail")],
-                        "Caroline": [(0,"09:00","13:00","Travail"),(0,"15:00","19:30","Travail"), (2,"09:00","13:00","Travail"),(2,"15:00","19:30","Travail"), (3,"09:00","13:00","Travail"),(3,"15:00","19:30","Travail"), (4,"09:00","13:00","Travail"),(4,"14:00","19:30","Travail"), (5,"09:00","12:30","Travail")],
-                        "Anaëlle":  [(0,"09:00","13:00","Travail"),(0,"14:00","18:00","Travail"), (1,"09:00","13:00","Travail"),(1,"14:00","18:00","Travail"), (3,"09:00","13:00","Travail"),(3,"14:00","17:45","Travail"), (4,"09:00","13:00","Travail"),(4,"14:00","17:45","Travail"), (5,"09:00","12:30","Travail")],
-                        "Céline":   [(1,"09:00","13:00","Travail"),(1,"14:00","18:00","Travail"), (2,"09:00","13:00","Travail"),(2,"14:00","18:00","Travail"), (3,"09:00","13:00","Travail"),(3,"14:00","17:45","Travail"), (4,"09:00","13:00","Travail"),(4,"14:00","17:45","Travail"), (5,"09:00","12:30","Travail")],
-                        "Flora":    [(0,"09:00","13:00","Travail"),(0,"14:00","19:00","Travail"), (1,"09:00","13:00","Travail"),(1,"14:00","19:00","Travail"), (2,"09:00","13:00","Travail"),(2,"14:00","18:30","Travail"), (4,"09:00","13:00","Travail"),(4,"14:00","18:30","Travail")],
-                        "Klara":    [(0,"09:00","13:00",sk),(0,"14:00","17:00",sk), (1,"09:00","13:00",sk),(1,"14:00","17:00",sk), (2,"09:00","13:00",sk),(2,"14:00","17:00",sk), (3,"09:00","13:00",sk),(3,"14:00","17:00",sk), (4,"09:00","13:00",sk),(4,"14:00","17:00",sk)]
+                        "Virginie": [(0,"09:00","13:00","Travail"),(0,"14:00","18:30","Travail"), (1,"09:00","13:00","Travail"),(1,"14:00","19:30","Travail"), (2,"09:00","12:30","Travail"),(2,"14:00","18:30","Travail"), (3,"08:30","09:00","Réunion"),(3,"09:00","13:00","Travail"),(3,"14:00","18:30","Travail"), (4,"09:00","12:30","Travail")],
+                        "Caroline": [(0,"09:00","12:30","Travail"),(0,"14:00","19:30","Travail"), (2,"09:00","13:00","Travail"),(2,"14:00","19:30","Travail"), (3,"08:30","09:00","Réunion"),(3,"09:00","12:00","Travail"),(3,"14:30","19:30","Travail"), (4,"09:00","13:00","Travail"),(4,"14:00","19:30","Travail"), (5,"09:00","12:30","Travail")],
+                        "Anaëlle":  [(0,"09:00","12:30","Travail"),(0,"14:00","19:30","Travail"), (1,"08:30","12:30","Travail"),(1,"14:00","18:15","Travail"), (3,"08:30","09:00","Réunion"),(3,"09:00","12:30","Travail"),(3,"14:00","18:15","Travail"), (4,"09:00","12:30","Travail"),(4,"14:00","18:15","Travail"), (5,"08:30","12:30","Travail")],
+                        "Céline":   [(1,"09:00","12:30","Travail"),(1,"14:00","18:30","Travail"), (2,"08:30","12:30","Travail"),(2,"14:00","19:30","Travail"), (3,"08:30","09:00","Réunion"),(3,"09:00","12:30","Travail"),(3,"14:00","19:30","Travail"), (4,"08:30","12:30","Travail"),(4,"14:00","19:30","Travail"), (5,"08:30","12:30","Travail")],
+                        "Flora":    [(0,"09:00","13:00","Travail"),(0,"14:00","19:00","Travail"), (1,"09:00","13:00","Travail"),(1,"14:00","19:30","Travail"), (2,"09:00","13:00","Travail"),(2,"14:00","18:00","Travail"), (4,"09:00","13:00","Travail"),(4,"14:00","19:00","Travail")],
+                        "Klara":    [(0,"09:00","12:30",sk),(0,"14:00","18:30",sk), (1,"09:00","12:30",sk),(1,"14:00","18:30",sk), (2,"09:00","12:30",sk),(2,"14:00","18:30",sk), (3,"08:30","09:00","Réunion"),(3,"09:00","12:30",sk),(3,"14:00","18:30",sk), (4,"09:00","12:30",sk),(4,"14:00","18:30",sk)]
                     }
                 else:
                     plan = {
-                        "Virginie": [(0,"09:00","13:00","Travail"),(0,"14:00","18:00","Travail"), (1,"09:00","13:00","Travail"),(1,"14:00","19:30","Travail"), (2,"09:00","13:00","Travail"),(2,"14:00","18:00","Travail"), (3,"09:00","13:00","Travail"),(3,"14:00","18:00","Travail"), (4,"14:00","19:30","Travail"), (5,"09:00","12:30","Travail")],
-                        "Caroline": [(0,"09:00","13:00","Travail"),(0,"15:00","19:30","Travail"), (2,"09:00","13:00","Travail"),(2,"15:00","19:30","Travail"), (3,"09:00","13:00","Travail"),(3,"15:00","19:30","Travail"), (4,"09:00","13:00","Travail"),(4,"14:00","19:30","Travail"), (5,"09:00","12:30","Travail")],
-                        "Anaëlle":  [(0,"09:00","13:00","Travail"),(0,"14:00","19:00","Travail"), (1,"09:00","13:00","Travail"),(1,"14:00","19:00","Travail"), (3,"09:00","13:00","Travail"),(3,"14:00","18:30","Travail"), (4,"09:00","13:00","Travail"),(4,"14:00","18:30","Travail")],
-                        "Céline":   [(1,"09:00","13:00","Travail"),(1,"14:00","19:00","Travail"), (2,"09:00","13:00","Travail"),(2,"14:00","19:00","Travail"), (3,"09:00","13:00","Travail"),(3,"14:00","18:30","Travail"), (4,"09:00","13:00","Travail"),(4,"14:00","18:30","Travail")],
-                        "Flora":    [(0,"09:00","13:00","Travail"),(0,"14:00","18:00","Travail"), (1,"09:00","13:00","Travail"),(1,"14:00","18:00","Travail"), (2,"09:00","13:00","Travail"),(2,"14:00","17:45","Travail"), (3,"09:00","13:00","Travail"),(3,"14:00","17:45","Travail"), (5,"09:00","12:30","Travail")],
-                        "Klara":    [(0,"09:00","13:00",sk),(0,"14:00","17:00",sk), (1,"09:00","13:00",sk),(1,"14:00","17:00",sk), (2,"09:00","13:00",sk),(2,"14:00","17:00",sk), (3,"09:00","13:00",sk),(3,"14:00","17:00",sk), (4,"09:00","13:00",sk),(4,"14:00","17:00",sk)]
+                        "Virginie": [(0,"09:00","13:00","Travail"),(0,"14:00","18:00","Travail"), (1,"09:00","13:00","Travail"),(1,"14:00","19:30","Travail"), (2,"09:00","12:30","Travail"),(2,"14:00","18:00","Travail"), (3,"08:30","09:00","Réunion"),(3,"09:00","12:30","Travail"),(3,"14:00","18:00","Travail"), (4,"14:00","19:00","Travail"), (5,"09:00","12:30","Travail")],
+                        "Caroline": [(0,"09:00","12:30","Travail"),(0,"14:00","19:30","Travail"), (2,"09:00","13:00","Travail"),(2,"14:00","19:30","Travail"), (3,"08:30","09:00","Réunion"),(3,"09:00","12:00","Travail"),(3,"14:30","19:30","Travail"), (4,"09:00","13:00","Travail"),(4,"14:00","19:30","Travail"), (5,"09:00","12:30","Travail")],
+                        "Anaëlle":  [(0,"09:00","12:30","Travail"),(0,"14:00","19:30","Travail"), (1,"08:30","12:30","Travail"),(1,"14:00","18:15","Travail"), (3,"08:30","09:00","Réunion"),(3,"09:00","12:30","Travail"),(3,"14:00","18:15","Travail"), (4,"09:00","12:30","Travail"),(4,"14:00","18:15","Travail")],
+                        "Céline":   [(0,"08:30","12:30","Travail"),(0,"14:00","19:30","Travail"), (1,"09:00","12:30","Travail"),(1,"14:00","18:30","Travail"), (2,"08:30","12:30","Travail"),(2,"14:00","19:30","Travail"), (3,"08:30","09:00","Réunion"),(3,"09:00","12:30","Travail"),(3,"14:00","19:30","Travail"), (4,"08:30","12:30","Travail"),(4,"14:00","19:30","Travail")],
+                        "Flora":    [(0,"09:00","13:00","Travail"),(0,"14:00","19:00","Travail"), (1,"09:00","13:00","Travail"),(1,"14:00","19:30","Travail"), (2,"09:00","13:00","Travail"),(2,"14:00","18:00","Travail"), (3,"08:30","09:00","Réunion"),(3,"09:00","13:00","Travail"),(3,"14:00","19:00","Travail"), (5,"08:30","12:30","Travail")],
+                        "Klara":    [(0,"09:00","12:30",sk),(0,"14:00","18:30",sk), (1,"09:00","12:30",sk),(1,"14:00","18:30",sk), (2,"09:00","12:30",sk),(2,"14:00","18:30",sk), (3,"08:30","09:00","Réunion"),(3,"09:00","12:30",sk),(3,"14:00","18:30",sk), (4,"09:00","12:30",sk),(4,"14:00","18:30",sk)]
                     }
                 for nom_emp, creneaux in plan.items():
                     uid = udf_map.get(nom_emp)
@@ -152,7 +180,6 @@ if choix == "📅 Planning":
                         for j_idx, hd, hf, st_c in creneaux:
                             exec_sql("INSERT INTO shifts (user_id, date_shift, heure_debut, heure_fin, type_creneau) VALUES (%s,%s,%s,%s,%s)", (uid, jours[j_idx].strftime("%Y-%m-%d"), hd, hf, st_c))
                 st.rerun()
-
     cols = st.columns(7)
     for i, j in enumerate(jours):
         ds = j.strftime("%Y-%m-%d")
@@ -160,9 +187,11 @@ if choix == "📅 Planning":
             st.markdown(f"**{noms[i]} {j.strftime('%d/%m/%Y')}**")
             if i < 6:
                 if user['role'] == 'Titulaire':
-                    ok, msg = verifier_pharma(ds)
-                    if ok: st.caption(msg)
-                    else: st.error(msg)
+                    ok, msgs = verifier_jour(ds)
+                    if ok:
+                        st.caption(msgs[0])
+                    else:
+                        for m in msgs: st.error(f"⚠️ {m}")
                 else:
                     st.caption("🏥 Ouvert")
             else:
@@ -170,14 +199,17 @@ if choix == "📅 Planning":
             filtre_v = "" if user["role"] == "Titulaire" else "AND u.role != 'Titulaire' "
             dfj = pd.read_sql_query(f"SELECT s.id, u.nom, u.role, s.heure_debut, s.heure_fin, s.type_creneau FROM shifts s JOIN users u ON s.user_id = u.id WHERE s.date_shift = %s {filtre_v}ORDER BY s.heure_debut", conn, params=(ds,))
             for _, r in dfj.iterrows():
-                b = "🎓" if r['type_creneau'] == "École" else ("⚕️" if r['role'] in ['Titulaire', 'Pharmacien'] else "💊")
                 if r['type_creneau'] == "École":
                     st.warning(f"🎓 **{r['nom']} (École)**\n\n{r['heure_debut']}-{r['heure_fin']}")
+                elif r['type_creneau'] == "Réunion":
+                    st.success(f"🤝 **{r['nom']} (Réunion)**\n\n{r['heure_debut']}-{r['heure_fin']}")
                 else:
+                    b = "⚕️" if r['role'] in ['Titulaire', 'Pharmacien'] else "💊"
                     st.info(f"{b} **{r['nom']}**\n\n{r['heure_debut']}-{r['heure_fin']}")
                 if user['role'] == 'Titulaire' and st.button("🗑️", key=f"d_{r['id']}"):
                     exec_sql("DELETE FROM shifts WHERE id = %s", (r['id'],))
                     st.rerun()
+
 elif choix == "🌴 Congés":
     st.header("🌴 Congés & Absences")
     with st.form("fc"):
@@ -240,7 +272,7 @@ elif choix == "📊 Compta & Équipe" and user['role'] == 'Titulaire':
     recap = []
     for _, u in udf.iterrows():
         us = sdf[sdf['user_id'] == u['id']]
-        us_t = us[us['type_creneau'] == 'Travail']
+        us_t = us[us['type_creneau'].isin(['Travail', 'Réunion'])]
         hn, hs = 0.0, 0.0
         if not us_t.empty:
             for _, gr in us_t.groupby('semaine'):
@@ -248,7 +280,7 @@ elif choix == "📊 Compta & Équipe" and user['role'] == 'Titulaire':
                 if u['role'] == 'Titulaire': hn += h_sem
                 elif h_sem > float(u['heures_contrat']): hn += float(u['heures_contrat']); hs += (h_sem - float(u['heures_contrat']))
                 else: hn += h_sem
-        he = sum(calculer_duree(r['heure_debut'], r['heure_fin']) for _, r in us[us['type_creneau'] != 'Travail'].iterrows())
+        he = sum(calculer_duree(r['heure_debut'], r['heure_fin']) for _, r in us[us['type_creneau'] == 'École'].iterrows())
         ug = gdf[gdf['user_id'] == u['id']]
         recap.append({"Nom": u['nom'], "Rôle": u['role'], "Contrat Hebdo (h)": u['heures_contrat'], "Heures Normales (h)": round(hn,2), "Heures Supp./Compl. (h)": round(hs,2), "Total Travail (h)": round(hn+hs,2), "Heures École (h)": round(he,2), "Heures Garde (h)": ug['heures_effectives'].sum(), "Primes Garde (€)": ug['indemnite'].sum(), "Congés Validés": len(ldf[ldf['user_id'] == u['id']])})
     dfr = pd.DataFrame(recap)
