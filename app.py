@@ -120,7 +120,7 @@ def generer_pdf_planning(jours, noms, is_titulaire):
     _ = pdf.set_fill_color(20, 110, 90)
     _ = pdf.set_text_color(255, 255, 255)
     _ = pdf.set_font("Helvetica", "B", 15)
-    titre = f"PHARMACIE DU MOULIN ROSE - Planning du {jours[0].strftime('%d/%m/%Y')} au {jours[5].strftime('%d/%m/%Y')}"
+    titre = f"PHARMACIE DU MOULIN ROSE - Planning ({_type_semaine}) du {jours[0].strftime('%d/%m/%Y')} au {jours[5].strftime('%d/%m/%Y')}"
     _ = pdf.cell(0, 12, titre.encode("latin-1", "replace").decode("latin-1"), ln=True, align="C", fill=True)
     _ = pdf.ln(4)
     filtre_u = "" if is_titulaire else "WHERE role != 'Titulaire'"
