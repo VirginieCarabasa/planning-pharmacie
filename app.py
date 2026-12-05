@@ -197,7 +197,7 @@ elif choix == "🌴 Congés":
             st.rerun()
     if user['role'] == 'Titulaire':
         for _, r in pd.read_sql_query("SELECT l.id, u.nom, l.date_debut, l.date_fin, l.type_conge, l.statut FROM leaves l JOIN users u ON l.user_id = u.id ORDER BY l.id DESC", conn).iterrows():
-            ca, cb, cc = st.columns([4,1,1])
+            ca, cb, cc, cd = st.columns([4,1,1,0.5])
             ca.write(f"**{r['nom']}** : {fmt_date_fr(r['date_debut'])} au {fmt_date_fr(r['date_fin'])} ({r['type_conge']}) — **{r['statut']}**")
             if r['statut'] == "En attente":
                 if cb.button("✅", key=f"v_{r['id']}"):
@@ -205,7 +205,11 @@ elif choix == "🌴 Congés":
                 st.rerun()
                 if cc.button("❌", key=f"r_{r['id']}"):
                     exec_sql("UPDATE leaves SET statut='Refusé' WHERE id=%s", (r['id'],))
-                st.rerun()
+            st.rerun()         
+            if cd.button("🗑️", key=f"del_l_{r['id']}"):
+                     exec_sql("DELETE FROM leaves WHERE id=%s", (r['id'],))
+                     st.rerun()
+
     else:
         st.dataframe(pd.read_sql_query("SELECT date_debut, date_fin, type_conge, statut FROM leaves WHERE user_id=%s", conn, params=(user['id'],)), use_container_width=True)
 
