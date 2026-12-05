@@ -1,4 +1,4 @@
-﻿import streamlit as st
+import streamlit as st
 import psycopg2
 import pandas as pd
 import smtplib
@@ -16,7 +16,8 @@ def init_db():
     conn = get_conn()
     conn.autocommit = True
     c = conn.cursor()
-    c.execute('CREATE TABLE IF NOT EXISTS users (id SERIAL PRIMARY KEY, nom TEXT UNIQUE, role TEXT, heures_contrat REAL, pin TEXT, est_admin INTEGER)')
+    c.execute('CREATE TABLE IF NOT EXISTS users (id SERIAL PRIMARY KEY, nom TEXT UNIQUE, role TEXT, heures_contrat REAL, pin TEXT, est_admin INTEGER, solde_cp REAL DEFAULT 0)')
+    c.execute('ALTER TABLE users ADD COLUMN IF NOT EXISTS solde_cp REAL DEFAULT 0')
     c.execute('CREATE TABLE IF NOT EXISTS shifts (id SERIAL PRIMARY KEY, user_id INTEGER, date_shift TEXT, heure_debut TEXT, heure_fin TEXT, type_creneau TEXT)')
     c.execute('CREATE TABLE IF NOT EXISTS leaves (id SERIAL PRIMARY KEY, user_id INTEGER, date_debut TEXT, date_fin TEXT, type_conge TEXT, statut TEXT)')
     c.execute('CREATE TABLE IF NOT EXISTS guards (id SERIAL PRIMARY KEY, user_id INTEGER, date_garde TEXT, type_garde TEXT, heures_effectives REAL, indemnite REAL)')
@@ -34,6 +35,27 @@ def fmt_date_fr(ds):
         return datetime.strptime(str(ds), "%Y-%m-%d").strftime("%d/%m/%Y")
     except Exception:
         return str(ds)
+
+def jours_ouvrables(d1_str, d2_str):
+    try:
+        d1 = datetime.strptime(str(d1_str), "%Y-%m-%d").date()
+        d2 = datetime.strptime(str(d2_str), "%Y-%m-%d").date()
+        if d2 < d1: return 0
+        nb = 0
+        cur = d1
+        while cur <= d2:
+            if cur.weekday() < 6:
+                nb += 1
+            cur += timedelta(days=1)
+        return nb
+    except Exception:
+        return 0
+
+def calculer_solde_cp_user(uid, solde_init):
+    df_l = pd.read_sql_query("SELECT date_debut, date_fin FROM leaves WHERE user_id=%s AND type_conge='Congés Payés' AND statut='Validé' AND date_debut >= '2026-12-05'", conn, params=(int(uid),))
+    pris = sum(jours_ouvrables(r['date_debut'], r['date_fin']) for _, r in df_l.iterrows())
+    si = float(solde_init or 0.0)
+    return round(si, 2), round(pris, 2), round(si - pris, 2)
 
 def envoyer_notif_email(nom_emp, dd_fr, df_fr, type_c):
     try:
@@ -276,10 +298,13 @@ elif choix == "🌴 Congés":
             st.rerun()
     st.divider()
     if user['role'] == 'Titulaire':
-        df_leaves = pd.read_sql_query("SELECT l.id, u.nom, l.date_debut, l.date_fin, l.type_conge, l.statut FROM leaves l JOIN users u ON l.user_id = u.id ORDER BY l.id DESC", conn)
+        df_leaves = pd.read_sql_query("SELECT l.id, l.user_id, u.nom, u.solde_cp, l.date_debut, l.date_fin, l.type_conge, l.statut FROM leaves l JOIN users u ON l.user_id = u.id ORDER BY l.id DESC", conn)
         for _, r in df_leaves.iterrows():
-            ca, cb, cc, cd = st.columns([4,1,1,0.6])
-            ca.write(f"**{r['nom']}** : du **{fmt_date_fr(r['date_debut'])}** au **{fmt_date_fr(r['date_fin'])}** ({r['type_conge']}) — **{r['statut']}**")
+            ca, cb, cc, cd = st.columns([4.5,1,1,0.6])
+            nb_j = jours_ouvrables(r['date_debut'], r['date_fin'])
+            _, _, reste_cp = calculer_solde_cp_user(r['user_id'], r['solde_cp'])
+            info_solde = f" — *{nb_j} j. ouvrables (Solde CP restant : {reste_cp} j.)*" if r['type_conge'] == "Congés Payés" else f" — *{nb_j} j.*"
+            ca.write(f"**{r['nom']}** : du **{fmt_date_fr(r['date_debut'])}** au **{fmt_date_fr(r['date_fin'])}** ({r['type_conge']}){info_solde} — **{r['statut']}**")
             if r['statut'] == "En attente":
                 if cb.button("✅ Valider", key=f"v_{r['id']}"): exec_sql("UPDATE leaves SET statut='Validé' WHERE id=%s", (r['id'],)); st.rerun()
                 if cc.button("❌ Refuser", key=f"r_{r['id']}"): exec_sql("UPDATE leaves SET statut='Refusé' WHERE id=%s", (r['id'],)); st.rerun()
@@ -334,15 +359,20 @@ elif choix == "📊 Compta & Équipe" and user['role'] == 'Titulaire':
                 else: hn += h_sem
         he = sum(calculer_duree(r['heure_debut'], r['heure_fin']) for _, r in us[us['type_creneau'] == 'École'].iterrows())
         ug = gdf[gdf['user_id'] == u['id']]
-        recap.append({"Nom": u['nom'], "Rôle": u['role'], "Contrat Hebdo (h)": u['heures_contrat'], "Heures Normales (h)": round(hn,2), "Heures Supp./Compl. (h)": round(hs,2), "Total Travail (h)": round(hn+hs,2), "Heures École (h)": round(he,2), "Heures Garde (h)": ug['heures_effectives'].sum(), "Primes Garde (€)": ug['indemnite'].sum(), "Congés Validés": len(ldf[ldf['user_id'] == u['id']])})
+        si, pris_cp, reste_cp = calculer_solde_cp_user(u['id'], u.get('solde_cp', 0.0))
+        recap.append({"Nom": u['nom'], "Rôle": u['role'], "Contrat Hebdo (h)": u['heures_contrat'], "Heures Normales (h)": round(hn,2), "Heures Supp./Compl. (h)": round(hs,2), "Total Travail (h)": round(hn+hs,2), "Heures École (h)": round(he,2), "Heures Garde (h)": ug['heures_effectives'].sum(), "Primes Garde (€)": ug['indemnite'].sum(), "Solde CP Initial (j)": si, "CP Validés depuis 05/12 (j)": pris_cp, "Solde CP Restant (j)": reste_cp})
     dfr = pd.DataFrame(recap)
     st.dataframe(dfr, use_container_width=True, hide_index=True)
     st.download_button("📥 Export Comptable (CSV)", dfr.to_csv(index=False, sep=";").encode('utf-8-sig'), f"paie_{mois}.csv", "text/csv", type="primary")
     st.divider()
+    st.subheader("👥 Paramètres de l'équipe & Soldes CP initiaux (au 05/12/2026)")
     for _, u in udf.iterrows():
         with st.form(f"eu_{u['id']}"):
-            c1, c2, c3, c4 = st.columns([2,1,1,1])
-            nn, nc, np = c1.text_input("Nom", u['nom']), c2.number_input("Contrat", value=float(u['heures_contrat'])), c3.text_input("PIN", u['pin'])
-            if c4.form_submit_button("OK"):
-                exec_sql("UPDATE users SET nom=%s, heures_contrat=%s, pin=%s WHERE id=%s", (nn, nc, np, u['id']))
+            c1, c2, c3, c4, c5 = st.columns([2, 1, 1, 1.2, 0.8])
+            nn = c1.text_input("Nom", u['nom'])
+            nc = c2.number_input("Contrat (h)", value=float(u['heures_contrat']))
+            np = c3.text_input("Code PIN", u['pin'])
+            ns = c4.number_input("Solde CP initial (j)", value=float(u.get('solde_cp') or 0.0), step=0.5)
+            if c5.form_submit_button("OK", type="primary"):
+                exec_sql("UPDATE users SET nom=%s, heures_contrat=%s, pin=%s, solde_cp=%s WHERE id=%s", (nn, nc, np, ns, u['id']))
                 st.rerun()
