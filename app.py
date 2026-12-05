@@ -181,11 +181,9 @@ if choix == "📅 Planning":
                     else:
                         st.info(f"{b} **{r['nom']}**\n\n{r['heure_debut']}-{r['heure_fin']}")
                     if user['role'] == 'Titulaire' and st.button("🗑️", key=f"d_{r['id']}"):
-                        exec_sql("DELETE FROM shifts WHERE id = %s", (r['id'],))
-                        
-                        st.rerun()
-
-elif choix == "🌴 Congés":
+                        exec_sql("DELETE FROM shifts WHERE id = %s", (r['id'],))                        
+                        st.rerun() 
+ elif choix == "🌴 Congés":
     st.header("🌴 Congés & Absences")
     with st.form("fc"):
         c1, c2, c3 = st.columns(3)
