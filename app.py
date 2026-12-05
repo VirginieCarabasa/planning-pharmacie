@@ -172,7 +172,8 @@ if choix == "📅 Planning":
                 if ok: st.caption(msg)
                 else: st.error(msg)
             else: st.caption("🔒 Fermé")
-            filtre_v = "" if user["role"] == "Titulaire" else "AND u.role != 'Titulaire' "`n            dfj = pd.read_sql_query(f"SELECT s.id, u.nom, u.role, s.heure_debut, s.heure_fin, s.type_creneau FROM shifts s JOIN users u ON s.user_id = u.id WHERE s.date_shift = %s {filtre_v}ORDER BY s.heure_debut", conn, params=(ds,))
+            filtre_v = "" if user["role"] == "Titulaire" else "AND u.role != 'Titulaire' "
+            dfj = pd.read_sql_query(f"SELECT s.id, u.nom, u.role, s.heure_debut, s.heure_fin, s.type_creneau FROM shifts s JOIN users u ON s.user_id = u.id WHERE s.date_shift = %s {filtre_v}ORDER BY s.heure_debut", conn, params=(ds,))
             for _, r in dfj.iterrows():
                 b = "🎓" if r['type_creneau'] == "École" else ("⚕️" if r['role'] in ['Titulaire', 'Pharmacien'] else "💊")
                 if r['type_creneau'] == "École":
