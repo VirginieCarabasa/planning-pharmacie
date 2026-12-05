@@ -291,12 +291,17 @@ if choix == "📅 Planning":
                         exec_sql("DELETE FROM shifts WHERE id = %s", (r['id'],))
                         st.rerun()
                     if st.session_state.get(f"edit_{r['id']}", False):
+                        users_edit = get_df("SELECT id, nom FROM users ORDER BY id").to_dict('records')
+                        noms_edit = [u['nom'] for u in users_edit]
+                        idx_actuel = noms_edit.index(r['nom']) if r['nom'] in noms_edit else 0
+                        n_nom = st.selectbox("Personnel", noms_edit, index=idx_actuel, key=f"nn_{r['id']}")
+                        n_uid = next(u['id'] for u in users_edit if u['nom'] == n_nom)
                         t_deb = datetime.strptime(r['heure_debut'], "%H:%M").time()
                         t_fin = datetime.strptime(r['heure_fin'], "%H:%M").time()
                         nd = st.time_input("Début", t_deb, key=f"nd_{r['id']}")
                         nf = st.time_input("Fin", t_fin, key=f"nf_{r['id']}")
                         if st.button("✅ OK", key=f"ok_{r['id']}", type="primary"):
-                            exec_sql("UPDATE shifts SET heure_debut = %s, heure_fin = %s WHERE id = %s", (nd.strftime("%H:%M"), nf.strftime("%H:%M"), r['id']))
+                            exec_sql("UPDATE shifts SET user_id = %s, heure_debut = %s, heure_fin = %s WHERE id = %s", (n_uid, nd.strftime("%H:%M"), nf.strftime("%H:%M"), r['id']))
                             st.session_state[f"edit_{r['id']}"] = False
                             st.rerun()
 
