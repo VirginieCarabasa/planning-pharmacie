@@ -28,6 +28,26 @@ def exec_sql(q, p=None):
     cur = conn.cursor()
     cur.execute(q, p or ())
 
+import smtplib
+from email.mime.text import MIMEText
+
+def fmt_date_fr(ds):
+    try: return datetime.strptime(str(ds), "%Y-%m-%d").strftime("%d/%m/%Y")
+    except: return str(ds)
+
+def envoyer_notif_email(nom_emp, dd_fr, df_fr, type_c):
+    try:
+        if "SMTP_EMAIL" in st.secrets and "SMTP_PASSWORD" in st.secrets:
+            dest = st.secrets.get("NOTIFY_EMAIL", st.secrets["SMTP_EMAIL"])
+            msg = MIMEText(f"Bonjour Virginie,\n\n{nom_emp} demande des congés ({type_c}) du {dd_fr} au {df_fr}.")
+            msg["Subject"] = f"🌴 Demande de congés : {nom_emp} ({dd_fr} au {df_fr})"
+            msg["From"] = st.secrets["SMTP_EMAIL"]
+            msg["To"] = dest
+            with smtplib.SMTP_SSL("smtp." + "gmail.com", 465) as s:
+                s.login(st.secrets["SMTP_EMAIL"], st.secrets["SMTP_PASSWORD"])
+                s.send_message(msg)
+    except: pass
+
 def calculer_duree(d1, d2):
     return round((datetime.strptime(d2, "%H:%M") - datetime.strptime(d1, "%H:%M")).total_seconds() / 3600.0, 2)
 
@@ -71,9 +91,13 @@ if st.sidebar.button("Déconnexion"):
     st.session_state.user = None
     st.rerun()
 
+if user['role'] == 'Titulaire':
+    nb_att = int(pd.read_sql_query("SELECT COUNT(*) AS n FROM leaves WHERE statut='En attente'", conn)['n'].iloc[0])
+    if nb_att > 0:
+        st.warning(f"🔔 **Notification :** Vous avez **{nb_att} demande(s) de congés** en attente de validation dans **Congés** !")
 if choix == "📅 Planning":
     st.header("📅 Planning Hebdomadaire")
-    d_ref = st.date_input("Semaine du", date.today())
+    d_ref = st.date_input("Semaine du", date.today(), format="DD/MM/YYYY")
     lundi = d_ref - timedelta(days=d_ref.weekday())
     jours = [lundi + timedelta(days=i) for i in range(7)]
     noms = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"]
@@ -84,7 +108,7 @@ if choix == "📅 Planning":
             enom = c1.selectbox("Collaborateur", udf['nom'])
             eid = int(udf[udf['nom'] == enom]['id'].iloc[0])
             erole = udf[udf['nom'] == enom]['role'].iloc[0]
-            jchoisi = c2.selectbox("Jour", jours, format_func=lambda d: f"{noms[d.weekday()]} {d.strftime('%d/%m')}")
+            jchoisi = c2.selectbox("Jour", jours, format_func=lambda d: f"{noms[d.weekday()]} {d.strftime('%d/%m/%Y')}")
             ctype = c3.selectbox("Horaire", ["Matin (09:00-13:00)", "Après-midi (14:00-19:30)", "Samedi (09:00-12:30)", "Autre"])
             if ctype == "Matin (09:00-13:00)": hd, hf = time(9,0), time(13,0)
             elif ctype == "Après-midi (14:00-19:30)": hd, hf = time(14,0), time(19,30)
@@ -142,13 +166,13 @@ if choix == "📅 Planning":
     for i, j in enumerate(jours):
         ds = j.strftime("%Y-%m-%d")
         with cols[i]:
-            st.markdown(f"**{noms[i]} {j.strftime('%d/%m')}**")
+            st.markdown(f"**{noms[i]} {j.strftime('%d/%m/%Y')}**")
             if i < 6:
                 ok, msg = verifier_pharma(ds)
                 if ok: st.caption(msg)
                 else: st.error(msg)
             else: st.caption("🔒 Fermé")
-            dfj = pd.read_sql_query("SELECT s.id, u.nom, u.role, s.heure_debut, s.heure_fin, s.type_creneau FROM shifts s JOIN users u ON s.user_id = u.id WHERE s.date_shift = %s ORDER BY s.heure_debut", conn, params=(ds,))
+            filtre_v = "" if user["role"] == "Titulaire" else "AND u.role != 'Titulaire' "`n            dfj = pd.read_sql_query(f"SELECT s.id, u.nom, u.role, s.heure_debut, s.heure_fin, s.type_creneau FROM shifts s JOIN users u ON s.user_id = u.id WHERE s.date_shift = %s {filtre_v}ORDER BY s.heure_debut", conn, params=(ds,))
             for _, r in dfj.iterrows():
                 b = "🎓" if r['type_creneau'] == "École" else ("⚕️" if r['role'] in ['Titulaire', 'Pharmacien'] else "💊")
                 if r['type_creneau'] == "École":
@@ -164,16 +188,16 @@ elif choix == "🌴 Congés":
     st.header("🌴 Congés & Absences")
     with st.form("fc"):
         c1, c2, c3 = st.columns(3)
-        dd, df = c1.date_input("Début", date.today()), c2.date_input("Fin", date.today())
+        dd, df = c1.date_input("Début", date.today(), format="DD/MM/YYYY"), c2.date_input("Fin", date.today(), format="DD/MM/YYYY")
         tc = c3.selectbox("Type", ["Congés Payés", "RTT", "Maladie", "Formation"])
         if st.form_submit_button("Demander"):
-            exec_sql("INSERT INTO leaves (user_id, date_debut, date_fin, type_conge, statut) VALUES (%s,%s,%s,%s,%s)", (user['id'], dd.strftime("%Y-%m-%d"), df.strftime("%Y-%m-%d"), tc, "En attente"))
+            exec_sql("INSERT INTO leaves (user_id, date_debut, date_fin, type_conge, statut) VALUES (%s,%s,%s,%s,%s)", (user['id'], dd.strftime("%Y-%m-%d"), df.strftime("%Y-%m-%d"), tc, "En attente")); envoyer_notif_email(user['nom'], dd.strftime("%d/%m/%Y"), df.strftime("%d/%m/%Y"), tc)
             
             st.rerun()
     if user['role'] == 'Titulaire':
         for _, r in pd.read_sql_query("SELECT l.id, u.nom, l.date_debut, l.date_fin, l.type_conge, l.statut FROM leaves l JOIN users u ON l.user_id = u.id ORDER BY l.id DESC", conn).iterrows():
             ca, cb, cc = st.columns([4,1,1])
-            ca.write(f"**{r['nom']}** : {r['date_debut']} au {r['date_fin']} ({r['type_conge']}) — **{r['statut']}**")
+            ca.write(f"**{r['nom']}** : {fmt_date_fr(r['date_debut'])} au {fmt_date_fr(r['date_fin'])} ({r['type_conge']}) — **{r['statut']}**")
             if r['statut'] == "En attente":
                 if cb.button("✅", key=f"v_{r['id']}"):
                     exec_sql("UPDATE leaves SET statut='Validé' WHERE id=%s", (r['id'],))
@@ -192,7 +216,7 @@ elif choix == "🚨 Gardes":
             ph = pd.read_sql_query("SELECT id, nom FROM users WHERE role IN ('Titulaire', 'Pharmacien')", conn)
             pn = c1.selectbox("Pharmacien", ph['nom'])
             pid = int(ph[ph['nom'] == pn]['id'].iloc[0])
-            dg, tg = c2.date_input("Date", date.today()), c3.selectbox("Type", ["Volet fermé", "Volet ouvert", "Nuit"])
+            dg, tg = c2.date_input("Date", date.today(), format="DD/MM/YYYY"), c3.selectbox("Type", ["Volet fermé", "Volet ouvert", "Nuit"])
             he = c4.number_input("Heures intervention", 0.0, 24.0, step=0.5)
             ind = st.number_input("Indemnité (€)", 0.0, 500.0, 75.0, step=5.0)
             if st.form_submit_button("Ajouter"):
