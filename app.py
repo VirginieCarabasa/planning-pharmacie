@@ -94,7 +94,7 @@ if st.sidebar.button("Déconnexion"):
 if user['role'] == 'Titulaire':
     nb_att = int(pd.read_sql_query("SELECT COUNT(*) AS n FROM leaves WHERE statut='En attente'", conn)['n'].iloc[0])
     if nb_att > 0:
-        st.warning(f"🔔 **Notification :** Vous avez **{nb_att} demande(s) de congés** en attente de validation dans **Congés** 
+        st.warning(f"🔔 **Notification :** Vous avez **{nb_att} demande(s) de congés** en attente de validation dans **Congés**!") 
         if choix == "📅 Planning":
     st.header("📅 Planning Hebdomadaire")
     d_ref = st.date_input("Semaine du", date.today(), format="DD/MM/YYYY")
