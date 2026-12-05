@@ -73,16 +73,16 @@ def verifier_jour(date_str):
     if js == 3:
         if len(p830) < 5: alertes.append("Réunion 8h30-9h incomplète")
     else:
-        if p830[p830['role'] == 'Préparateur'].empty: alertes.append("Manque préparatrice 8h30 (commandes)")
+        if p830[p830['role'].isin(['Préparateur', 'Préparatrice'])].empty: alertes.append("Manque préparatrice 8h30 (commandes)")
     if js < 5:
         p1230 = presents_a(df, "12:30")
         nb_ph_1230 = len(p1230[p1230['role'].isin(['Titulaire', 'Pharmacien'])])
-        nb_pr_1230 = len(p1230[p1230['role'] == 'Préparateur'])
+        nb_pr_1230 = len(p1230[p1230['role'].isin(['Préparateur', 'Préparatrice'])])
         if len(p1230) != 2 or nb_ph_1230 != 1 or nb_pr_1230 != 1:
             alertes.append("12h30-13h : doit être 1 pharma + 1 prép.")
         p1900 = presents_a(df, "19:00")
         nb_ph_1900 = len(p1900[p1900['role'].isin(['Titulaire', 'Pharmacien'])])
-        nb_pr_1900 = len(p1900[p1900['role'] == 'Préparateur'])
+        nb_pr_1900 = len(p1900[p1900['role'].isin(['Préparateur', 'Préparatrice'])])
         if len(p1900) != 2 or nb_ph_1900 != 1 or nb_pr_1900 != 1:
             alertes.append("19h-19h30 : doit être 1 pharma + 1 prép.")
         if "Caroline" in p1900['nom'].values and "Virginie" in p1900['nom'].values:
