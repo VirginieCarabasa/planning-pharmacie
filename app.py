@@ -19,7 +19,7 @@ def init_db():
         equipe = [("Virginie", "Titulaire", 35.0, "1234", 1), ("Caroline", "Pharmacien", 35.0, "0000", 0), ("Anaëlle", "Préparatrice", 35.0, "0000", 0), ("Céline", "Préparatrice", 35.0, "0000", 0), ("Flora", "Préparatrice", 35.0, "0000", 0), ("Klara", "Alternante", 35.0, "0000", 0)]
         c.executemany("INSERT INTO users (nom, role, heures_contrat, pin, est_admin) VALUES (%s, %s, %s, %s, %s)", equipe)
         
-    exec_sql("UPDATE users SET est_admin = CASE WHEN role = 'Titulaire' THEN 1 ELSE 0 END")
+    c.execute("UPDATE users SET est_admin = CASE WHEN role = 'Titulaire' THEN 1 ELSE 0 END")
     return conn
 
 conn = init_db()
