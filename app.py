@@ -226,7 +226,10 @@ if choix == "📅 Planning":
             ca, cb, cc = st.columns([2, 1, 1])
             mode_sem = ca.radio("Cycle :", ["Semaine A (Samedi : Céline, Anaëlle, Caroline | Repos Flora : Jeudi)", "Semaine B (Samedi : Virginie, Flora, Caroline | Repos Flora : Vendredi)"])
             klara_ecole = cb.checkbox("Klara à l'école", value=False)
-            if cc.button("🧹 Vider la semaine"):`n                for j in jours: exec_sql("DELETE FROM shifts WHERE date_shift = %s", (j.strftime("%Y-%m-%d"),))`n                st.rerun()`n            if cc.button("🪄 Appliquer sur la semaine", type="primary"):
+            if cc.button("🧹 Vider la semaine"):
+                for j in jours: exec_sql("DELETE FROM shifts WHERE date_shift = %s", (j.strftime("%Y-%m-%d"),))
+                st.rerun()
+            if cc.button("🪄 Appliquer sur la semaine", type="primary"):
                 for j in jours: exec_sql("DELETE FROM shifts WHERE date_shift = %s", (j.strftime("%Y-%m-%d"),))
                 udf_map = dict(pd.read_sql_query("SELECT nom, id FROM users", conn).values)
                 sk = "École" if klara_ecole else "Travail"
