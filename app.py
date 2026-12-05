@@ -114,6 +114,7 @@ def verifier_jour(date_str):
     return True, ["🟢 Règles & Pharma OK"]
 
 def generer_pdf_planning(jours, noms, is_titulaire):
+    _sem_ab = 'Semaine A' if (((lundi - date(2026, 12, 7)).days // 7) % 2 == 0) else 'Semaine B'
     pdf = FPDF(orientation="L", unit="mm", format="A4")
     _ = pdf.add_page()
     _ = pdf.set_fill_color(20, 110, 90)
