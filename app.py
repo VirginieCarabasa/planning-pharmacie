@@ -19,6 +19,7 @@ def init_db():
         equipe = [("Virginie", "Titulaire", 35.0, "1234", 1), ("Caroline", "Pharmacien", 35.0, "0000", 0), ("Anaëlle", "Préparatrice", 35.0, "0000", 0), ("Céline", "Préparatrice", 35.0, "0000", 0), ("Flora", "Préparatrice", 35.0, "0000", 0), ("Klara", "Alternante", 35.0, "0000", 0)]
         c.executemany("INSERT INTO users (nom, role, heures_contrat, pin, est_admin) VALUES (%s, %s, %s, %s, %s)", equipe)
         
+    exec_sql("UPDATE users SET est_admin = CASE WHEN role = 'Titulaire' THEN 1 ELSE 0 END")
     return conn
 
 conn = init_db()
@@ -64,7 +65,7 @@ if st.session_state.user is None:
 user = st.session_state.user
 st.sidebar.title(f"👤 {user['nom']}")
 st.sidebar.caption("Titulaire (Gérante)" if user['role'] == "Titulaire" else f"{user['role']} ({user['heures_contrat']}h)")
-menu = ["📅 Planning", "🌴 Congés", "🚨 Gardes"] + (["📊 Compta & Équipe"] if user['est_admin'] == 1 else [])
+menu = ["📅 Planning", "🌴 Congés", "🚨 Gardes"] + (["📊 Compta & Équipe"] if user['role'] == 'Titulaire' else [])
 choix = st.sidebar.radio("Menu", menu)
 if st.sidebar.button("Déconnexion"):
     st.session_state.user = None
@@ -76,7 +77,7 @@ if choix == "📅 Planning":
     lundi = d_ref - timedelta(days=d_ref.weekday())
     jours = [lundi + timedelta(days=i) for i in range(7)]
     noms = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"]
-    if user['est_admin'] == 1:
+    if user['role'] == 'Titulaire':
         with st.expander("➕ Ajouter un créneau"):
             c1, c2, c3, c4, c5 = st.columns(5)
             udf = pd.read_sql_query("SELECT id, nom, role FROM users", conn)
@@ -94,7 +95,7 @@ if choix == "📅 Planning":
                 exec_sql("INSERT INTO shifts (user_id, date_shift, heure_debut, heure_fin, type_creneau) VALUES (%s,%s,%s,%s,%s)", (eid, jchoisi.strftime("%Y-%m-%d"), hd.strftime("%H:%M"), hf.strftime("%H:%M"), statut))
                 
                 st.rerun()
-    if user['est_admin'] == 1:
+    if user['role'] == 'Titulaire':
         with st.expander("⚡ Générer automatiquement le roulement (Semaine A / Semaine B - 35h)", expanded=True):
             ca, cb, cc = st.columns([2, 1, 1])
             mode_sem = ca.radio("Choisir le cycle pour cette semaine :", [
@@ -154,7 +155,7 @@ if choix == "📅 Planning":
                     st.warning(f"🎓 **{r['nom']} (École)**\n\n{r['heure_debut']}-{r['heure_fin']}")
                 else:
                     st.info(f"{b} **{r['nom']}**\n\n{r['heure_debut']}-{r['heure_fin']}")
-                if user['est_admin'] == 1 and st.button("🗑️", key=f"d_{r['id']}"):
+                if user['role'] == 'Titulaire' and st.button("🗑️", key=f"d_{r['id']}"):
                     exec_sql("DELETE FROM shifts WHERE id = %s", (r['id'],))
                     
                     st.rerun()
@@ -169,7 +170,7 @@ elif choix == "🌴 Congés":
             exec_sql("INSERT INTO leaves (user_id, date_debut, date_fin, type_conge, statut) VALUES (%s,%s,%s,%s,%s)", (user['id'], dd.strftime("%Y-%m-%d"), df.strftime("%Y-%m-%d"), tc, "En attente"))
             
             st.rerun()
-    if user['est_admin'] == 1:
+    if user['role'] == 'Titulaire':
         for _, r in pd.read_sql_query("SELECT l.id, u.nom, l.date_debut, l.date_fin, l.type_conge, l.statut FROM leaves l JOIN users u ON l.user_id = u.id ORDER BY l.id DESC", conn).iterrows():
             ca, cb, cc = st.columns([4,1,1])
             ca.write(f"**{r['nom']}** : {r['date_debut']} au {r['date_fin']} ({r['type_conge']}) — **{r['statut']}**")
@@ -185,7 +186,7 @@ elif choix == "🌴 Congés":
 
 elif choix == "🚨 Gardes":
     st.header("🚨 Gardes Pharmaciens")
-    if user['est_admin'] == 1:
+    if user['role'] == 'Titulaire':
         with st.form("fg"):
             c1, c2, c3, c4 = st.columns(4)
             ph = pd.read_sql_query("SELECT id, nom FROM users WHERE role IN ('Titulaire', 'Pharmacien')", conn)
@@ -200,7 +201,7 @@ elif choix == "🚨 Gardes":
                 st.rerun()
     st.dataframe(pd.read_sql_query("SELECT u.nom, g.date_garde, g.type_garde, g.heures_effectives, g.indemnite FROM guards g JOIN users u ON g.user_id = u.id ORDER BY g.date_garde DESC", conn), use_container_width=True)
 
-elif choix == "📊 Compta & Équipe" and user['est_admin'] == 1:
+elif choix == "📊 Compta & Équipe" and user['role'] == 'Titulaire':
     st.header("📊 Comptabilité & Équipe")
     mois = st.selectbox("Mois", [f"2026-{m:02d}" for m in range(1, 13)], index=datetime.now().month - 1)
     udf = pd.read_sql_query("SELECT * FROM users", conn)
