@@ -283,9 +283,22 @@ if choix == "📅 Planning":
                 else:
                     b = "⚕️" if r['role'] in ['Titulaire', 'Pharmacien'] else "💊"
                     st.info(f"{b} **{r['nom']}**\n\n{r['heure_debut']}-{r['heure_fin']}")
-                if user['role'] == 'Titulaire' and st.button("🗑️", key=f"d_{r['id']}"):
-                    exec_sql("DELETE FROM shifts WHERE id = %s", (r['id'],))
-                    st.rerun()
+                if user['role'] == 'Titulaire':
+                    cb1, cb2 = st.columns(2)
+                    if cb1.button("✏️", key=f"e_{r['id']}", help="Modifier l'horaire (imprévu)"):
+                        st.session_state[f"edit_{r['id']}"] = not st.session_state.get(f"edit_{r['id']}", False)
+                    if cb2.button("🗑️", key=f"d_{r['id']}", help="Supprimer"):
+                        exec_sql("DELETE FROM shifts WHERE id = %s", (r['id'],))
+                        st.rerun()
+                    if st.session_state.get(f"edit_{r['id']}", False):
+                        t_deb = datetime.strptime(r['heure_debut'], "%H:%M").time()
+                        t_fin = datetime.strptime(r['heure_fin'], "%H:%M").time()
+                        nd = st.time_input("Début", t_deb, key=f"nd_{r['id']}")
+                        nf = st.time_input("Fin", t_fin, key=f"nf_{r['id']}")
+                        if st.button("✅ OK", key=f"ok_{r['id']}", type="primary"):
+                            exec_sql("UPDATE shifts SET heure_debut = %s, heure_fin = %s WHERE id = %s", (nd.strftime("%H:%M"), nf.strftime("%H:%M"), r['id']))
+                            st.session_state[f"edit_{r['id']}"] = False
+                            st.rerun()
 
 elif choix == "🌴 Congés":
     st.header("🌴 Congés & Absences")
