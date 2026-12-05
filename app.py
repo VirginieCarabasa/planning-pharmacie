@@ -93,33 +93,33 @@ def verifier_jour(date_str):
 
 def generer_pdf_planning(jours, noms, is_titulaire):
     pdf = FPDF(orientation="L", unit="mm", format="A4")
-    pdf.add_page()
-    pdf.set_fill_color(20, 110, 90)
-    pdf.set_text_color(255, 255, 255)
-    pdf.set_font("Helvetica", "B", 15)
+    _ = pdf.add_page()
+    _ = pdf.set_fill_color(20, 110, 90)
+    _ = pdf.set_text_color(255, 255, 255)
+    _ = pdf.set_font("Helvetica", "B", 15)
     titre = f"PHARMACIE DU MOULIN ROSE - Planning du {jours[0].strftime('%d/%m/%Y')} au {jours[5].strftime('%d/%m/%Y')}"
     _ = pdf.cell(0, 12, titre.encode("latin-1", "replace").decode("latin-1"), ln=True, align="C", fill=True)
     _ = pdf.ln(4)
     filtre_u = "" if is_titulaire else "WHERE role != 'Titulaire'"
     users_p = pd.read_sql_query(f"SELECT id, nom, role FROM users {filtre_u} ORDER BY id", conn)
     w_nom, w_jour = 37, 40
-    pdf.set_fill_color(230, 242, 238)
-    pdf.set_text_color(20, 60, 50)
-    pdf.set_font("Helvetica", "B", 10)
+    _ = pdf.set_fill_color(230, 242, 238)
+    _ = pdf.set_text_color(20, 60, 50)
+    _ = pdf.set_font("Helvetica", "B", 10)
     _ = pdf.cell(w_nom, 10, "Collaboratrice", border=1, align="C", fill=True)
     for i in range(6):
         ent = f"{noms[i]} {jours[i].strftime('%d/%m')}"
         _ = pdf.cell(w_jour, 10, ent.encode("latin-1", "replace").decode("latin-1"), border=1, align="C", fill=True)
     _ = pdf.ln()
-    pdf.set_text_color(0, 0, 0)
+    _ = pdf.set_text_color(0, 0, 0)
     for idx_u, u in users_p.iterrows():
         fill_row = (idx_u % 2 == 1)
-        pdf.set_fill_color(248, 250, 252) if fill_row else pdf.set_fill_color(255, 255, 255)
+        _ = pdf.set_fill_color(248, 250, 252) if fill_row else pdf.set_fill_color(255, 255, 255)
         h_row = 22
         x0, y0 = pdf.get_x(), pdf.get_y()
-        pdf.set_font("Helvetica", "B", 10)
+        _ = pdf.set_font("Helvetica", "B", 10)
         _ = pdf.cell(w_nom, h_row, u['nom'].encode("latin-1", "replace").decode("latin-1"), border=1, align="C", fill=True)
-        pdf.set_font("Helvetica", "", 8.5)
+        _ = pdf.set_font("Helvetica", "", 8.5)
         for i in range(6):
             ds = jours[i].strftime("%Y-%m-%d")
             df_c = pd.read_sql_query("SELECT heure_debut, heure_fin, type_creneau FROM shifts WHERE user_id=%s AND date_shift=%s ORDER BY heure_debut", conn, params=(int(u['id']), ds))
@@ -129,13 +129,13 @@ def generer_pdf_planning(jours, noms, is_titulaire):
                 lignes.append(f"{r['heure_debut']}-{r['heure_fin']}{tag}")
             txt = "\n".join(lignes) if lignes else "Repos"
             x_c = x0 + w_nom + i * w_jour
-            pdf.set_xy(x_c, y0)
-            pdf.rect(x_c, y0, w_jour, h_row, style="DF" if fill_row else "D")
-            pdf.multi_cell(w_jour, 5.2, txt.encode("latin-1", "replace").decode("latin-1"), border=0, align="C")
-        pdf.set_xy(x0, y0 + h_row)
+            _ = pdf.set_xy(x_c, y0)
+            _ = pdf.rect(x_c, y0, w_jour, h_row, style="DF" if fill_row else "D")
+            _ = pdf.multi_cell(w_jour, 5.2, txt.encode("latin-1", "replace").decode("latin-1"), border=0, align="C")
+        _ = pdf.set_xy(x0, y0 + h_row)
     _ = pdf.ln(3)
-    pdf.set_font("Helvetica", "I", 8)
-    pdf.set_text_color(100, 100, 100)
+    _ = pdf.set_font("Helvetica", "I", 8)
+    _ = pdf.set_text_color(100, 100, 100)
     _ = pdf.cell(0, 6, f"Document edite le {datetime.now().strftime('%d/%m/%Y a %H:%M')} - Pharmacie du Moulin Rose".encode("latin-1", "replace").decode("latin-1"), align="R")
     return bytes(pdf.output())
 if 'user' not in st.session_state: st.session_state.user = None
