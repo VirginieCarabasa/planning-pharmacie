@@ -379,3 +379,10 @@ elif choix == "📊 Compta & Équipe" and user['role'] == 'Titulaire':
             if c5.form_submit_button("OK", type="primary"):
                 exec_sql("UPDATE users SET nom=%s, heures_contrat=%s, pin=%s, solde_cp=%s WHERE id=%s", (nn, nc, np, ns, u['id']))
                 st.rerun()
+    st.divider()
+    if st.button('⚠️ Effacer les données de test avant le 07/12/2026'):
+        exec_sql("DELETE FROM shifts WHERE date_shift < '2026-12-07'")
+        exec_sql("DELETE FROM guards WHERE date_garde < '2026-12-07'")
+        exec_sql("DELETE FROM leaves WHERE date_debut < '2026-12-07'")
+        st.success('Base de données nettoyée avant le 07/12/2026 !')
+        st.rerun()
