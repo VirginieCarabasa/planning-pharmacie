@@ -381,8 +381,8 @@ elif choix == "📊 Compta & Équipe" and user['role'] == 'Titulaire':
                 st.rerun()
     st.divider()
     if st.button('⚠️ Effacer les données de test avant le 07/12/2026'):
-        exec_sql("DELETE FROM shifts WHERE date_shift < '2026-12-07'")
-        exec_sql("DELETE FROM guards WHERE date_garde < '2026-12-07'")
-        exec_sql("DELETE FROM leaves WHERE date_debut < '2026-12-07'")
+        exec_sql("DELETE FROM shifts")
+        exec_sql("DELETE FROM guards")
+        exec_sql("DELETE FROM leaves")
         st.success('Base de données nettoyée avant le 07/12/2026 !')
         st.rerun()
